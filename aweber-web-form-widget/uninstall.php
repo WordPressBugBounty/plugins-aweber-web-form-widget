@@ -37,10 +37,19 @@ function aweber_webform_uninstall_options() {
         'aweber_webform_oauth_id',
         'aweber_webform_oauth_removed',
         'aweber_landing_page_links',
+        'AWeberWebPushNotificationOptions',
+        'aweber_web_push_listid',
+        'aweber_web_push_option_submitted',
+        'aweber_plugin_migrated_version',
+        'aweber_subscribers_option_submitted',
+        'aweber_stale_landing_pages_last',
+        'aweber_universal_script_tracking_enabled',
     );
     foreach ($options as $option) {
         delete_option($option);
     }
+    delete_transient('aweber_stale_landing_pages_data');
+    delete_transient('aweber_plugin_migration_backoff');
 }
 
 /**

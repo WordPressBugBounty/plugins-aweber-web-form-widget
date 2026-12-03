@@ -1,4 +1,5 @@
 var shortcodes = [];
+var inactive_shortcodes = [];
 var lists = [];
 var model_fields = [];
 var custom_fields = [];
@@ -31,7 +32,7 @@ function load_signup_dropdown(panel, selected_list_id) {
 		panel.$el.find('.elementor-control-aweber_form select')
                 .append(jQuery("<option></option>")
                         .attr("value", 0)
-                        .text('Please select sign Up form & Split Tests'));
+                        .text('Please select sign up form'));
     }
 
     let list = shortcodes.filter(obj => obj.list_id == selected_list_id);
@@ -45,23 +46,68 @@ function load_signup_dropdown(panel, selected_list_id) {
     }
 }
 
+// Show the inactive form warning only while the stale saved form is selected.
+function update_inactive_warning(panel) {
+    let selected = panel.$el.find('.elementor-control-aweber_form select option:selected');
+    panel.$el.find('.elementor-control-aweber_form_inactive_warning')
+            .toggle(selected.attr('data-aweber-inactive') === '1');
+}
+
+function is_inactive_shortcode(data, value) {
+    return Array.isArray(data) && data.some(obj => obj.value == value);
+}
+
+// Label a saved form that is not in the active forms, so that the editor
+// sees what is selected. The saved setting does not change.
+// The option is not disabled: jQuery reads a disabled selected option as null.
+function add_stale_form_option(panel, value) {
+    panel.$el.find('.elementor-control-aweber_form select')
+            .append(jQuery("<option></option>")
+                    .attr("value", value)
+                    .attr("data-aweber-inactive", "1")
+                    .text(stale_form_label(inactive_shortcodes, value)));
+}
+
+// The label of a saved form that is not in the active forms.
+function stale_form_label(inactive_data, value) {
+    let inactive = inactive_data.filter(obj => obj.value == value);
+    if (inactive.length) {
+        return 'Form - ' + inactive[0].text + ' (no longer active)';
+    }
+    return 'Form - Form ' + value.split('-')[1] + ' (no longer available)';
+}
+
 function attach_signup_form(panel, model, shortcodes) {
     let settings = model.get('settings');
     panel.$el.find('.elementor-control-important_note').hide();
+    panel.$el.find('.elementor-control-aweber_form_inactive_warning').hide();
 
     load_select_option(panel, shortcodes, '.elementor-control-aweber_list',
                  'list_id', 'list_name')
     if ('aweber_list' in settings.attributes) {
+        let saved_list = settings.attributes['aweber_list'];
+        if (saved_list && saved_list != '0' && !shortcodes.some(obj => obj.list_id == saved_list)) {
+            panel.$el.find('.elementor-control-aweber_list select')
+                    .append(jQuery("<option></option>")
+                            .attr("value", saved_list).text('List ' + saved_list));
+        }
         panel.$el.find('.elementor-control-aweber_list select')
-                .val(settings.attributes['aweber_list']);
+                .val(saved_list);
 
-        load_signup_dropdown(panel, settings.attributes['aweber_list']);
+        load_signup_dropdown(panel, saved_list);
         if ('aweber_form' in settings.attributes) {
             let webform_val = 0;
-            if (settings.attributes['aweber_form'].includes(settings.attributes['aweber_list'])) {
+            if (settings.attributes['aweber_form'].includes(saved_list)) {
                 webform_val = settings.attributes['aweber_form'];
+                let form_options = panel.$el.find('.elementor-control-aweber_form select option')
+                        .filter(function() { return this.value === webform_val; });
+                // Split tests are always active, but the pickers no longer list them.
+                if (webform_val != '0' && !/-split_tests$/.test(webform_val) && form_options.length === 0) {
+                    add_stale_form_option(panel, webform_val);
+                }
             }
             panel.$el.find('.elementor-control-aweber_form select').val(webform_val);
+            update_inactive_warning(panel);
         }
     }
 
@@ -69,9 +115,11 @@ function attach_signup_form(panel, model, shortcodes) {
         panel.$el.find('.elementor-control-aweber_form select').empty();
         panel.$el.find('.elementor-control-aweber_form select').val(0);
         load_signup_dropdown(panel, jQuery(this).val());
+        update_inactive_warning(panel);
     });
 
     panel.$el.find('.elementor-control-aweber_form select').change(function(){
+        update_inactive_warning(panel);
         // Remove the scripts loaded for the forms, so that the next time same form is selected it should load.
         jQuery('script').each(function () {
             let $this = jQuery(this);
@@ -93,7 +141,7 @@ function parse_aweber_shortcodes(result) {
 
     let options = [];
     options.push({
-        'name': 'Please select sign Up form & Split Tests',
+        'name': 'Please select sign up form',
         'value': 0
     })
     let currentListId = result.short_codes[0].list_id;
@@ -114,9 +162,6 @@ function parse_aweber_shortcodes(result) {
             currentListName = result.short_codes[i].list_name;
         }
         option_name = 'Form - ' + result.short_codes[i].text;
-        if(result.short_codes[i].value.includes('split_tests')) {
-            option_name = 'Split - ' + result.short_codes[i].text;
-        }
         options.push({
             'name': option_name,
             'value': result.short_codes[i].value
@@ -129,6 +174,21 @@ function parse_aweber_shortcodes(result) {
             'options': options
         });
     }
+
+    // Inactive forms are not choices, but their lists stay in the list dropdown.
+    inactive_shortcodes = Array.isArray(result.inactive_short_codes) ? result.inactive_short_codes : [];
+    for (let i = 0; i < inactive_shortcodes.length; i++) {
+        if (!shortcodes.some(obj => obj.list_id == inactive_shortcodes[i].list_id)) {
+            shortcodes.push({
+                'list_id': inactive_shortcodes[i].list_id,
+                'list_name': inactive_shortcodes[i].list_name,
+                'options': [{
+                    'name': 'Please select signup form',
+                    'value': 0
+                }]
+            });
+        }
+    }
 }
 
 function init_aweber_elements(panel, model, view) {
@@ -137,6 +197,7 @@ function init_aweber_elements(panel, model, view) {
     }
 
     var settings = model.get('settings');
+    panel.$el.find('.elementor-control-aweber_form_inactive_warning').hide();
     if (shortcodes.length) {
         attach_signup_form(panel, model, shortcodes);
     } else {
@@ -156,6 +217,15 @@ function init_aweber_elements(panel, model, view) {
                     <br><a href="' + php_vars.plugin_connect_url + '">Go to Plugin</a></p>';
                 }
                 update_message(panel, message);
+                // No active forms: the form control is hidden, so show the
+                // label of the saved inactive form in the message, and warn.
+                let saved_form = settings.attributes['aweber_form'];
+                if (is_inactive_shortcode(result.inactive_short_codes, saved_form)) {
+                    panel.$el.find('.elementor-control-important_note .elementor-control-raw-html')
+                            .append(jQuery('<p class="aweber-selected-inactive-form"></p>')
+                                    .text('Selected form: ' + stale_form_label(result.inactive_short_codes, saved_form)));
+                    panel.$el.find('.elementor-control-aweber_form_inactive_warning').show();
+                }
             } else {
                 parse_aweber_shortcodes(result);
 
@@ -392,7 +462,36 @@ function load_aweber_list(panel, model) {
     }
 }
 
+function aweber_reload_form_in_preview($scope) {
+    // The cached snippet keeps the same loader id, so a preview re-render finds the old loader and skips the form.
+    // A marked loader comes from an earlier render: replace it so the new .AW-Form container loads.
+    const doc = $scope[0].ownerDocument;
+    $scope.find('script').each(function () {
+        const code = this.text || '';
+        const match = code.match(/aweber-wjs-\d+/);
+        if (!match) {
+            return;
+        }
+        let loader = doc.getElementById(match[0]);
+        if (loader && loader.hasAttribute('data-aweber-preview')) {
+            loader.remove();
+            const script = doc.createElement('script');
+            script.type = 'text/javascript';
+            script.text = code;
+            $scope[0].appendChild(script);
+            loader = doc.getElementById(match[0]);
+        }
+        if (loader) {
+            loader.setAttribute('data-aweber-preview', '1');
+        }
+    });
+}
+
 jQuery( window ).on( 'elementor/frontend/init', () => {
+    if (window.elementorFrontend && elementorFrontend.isEditMode()) {
+        elementorFrontend.hooks.addAction('frontend/element_ready/aweber.default', aweber_reload_form_in_preview);
+    }
+
     if (typeof elementor !== 'undefined') {
         elementor.hooks.addAction( 'panel/open_editor/widget/aweber', function(panel, model, view) {
             if (elementor_control_aweber_widget_observer) {

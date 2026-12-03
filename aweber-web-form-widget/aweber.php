@@ -5,7 +5,7 @@ use AWeberWebFormPluginNamespace as AWeberWebformPluginAlias;
 Plugin Name: AWeber for WordPress
 Plugin URI: http://www.aweber.com/faq/questions/588/How+Do+I+Use+AWeber%27s+Webform+Widget+for+Wordpress%3F
 Description: Add AWeber Landing Pages and Sign Up Forms to your WordPress site
-Version: 7.3.35
+Version: 7.4.0
 Author: AWeber
 Author URI: http://www.aweber.com
 License: MIT
@@ -13,8 +13,12 @@ License: MIT
 
 
 // Defined the AWeber Wordpress plugin version that can be used accross the plugin.
-define ('AWEBER_PLUGIN_VERSION', 'v7.3.35');
-define ('AWEBER_PHP_MIN_VERSION', '7.2');
+if (!defined('AWEBER_PLUGIN_VERSION')) {
+    define ('AWEBER_PLUGIN_VERSION', 'v7.4.0');
+}
+if (!defined('AWEBER_PHP_MIN_VERSION')) {
+    define ('AWEBER_PHP_MIN_VERSION', '7.2');
+}
 
 function AWeberMandatoryPHPVersionMessage() {
     global $aweber_webform_plugin;
@@ -64,8 +68,21 @@ if (!function_exists('AWeberFormsWidgetController_ap')) {
             return;
         }
 
+        // Stale-landing-page count, used to badge both the top-level "AWeber"
+        // menu and the "Landing Pages" submenu with WordPress core's count-bubble
+        // markup. The badge only reads the cache; the Landing Pages screen refreshes it.
+        if (isset($_GET['page']) && $_GET['page'] === 'aweber_landing_page') {
+            $aweber_webform_plugin->refreshStaleLandingPageData();
+        }
+        $stale_count = $aweber_webform_plugin->getStaleLandingPageDataCached()['count'];
+        $stale_badge = '';
+        if ($stale_count > 0) {
+            $stale_badge = ' <span class="update-plugins count-' . (int) $stale_count . '">'
+                . '<span class="plugin-count">' . (int) $stale_count . '</span></span>';
+        }
+
         // Create AWeber top menu.
-        add_menu_page('AWeber Web Form', 'AWeber', 'manage_options', 'aweber.php',
+        add_menu_page('AWeber Web Form', 'AWeber' . $stale_badge, 'manage_options', 'aweber.php',
             array(&$aweber_webform_plugin, 'printAdminPage'), plugins_url('AWeber_white_logo.png', __FILE__), 30);
 
         // Create AWeber Settings Options.
@@ -77,19 +94,16 @@ if (!function_exists('AWeberFormsWidgetController_ap')) {
             array(&$aweber_webform_plugin, 'printSignupInfo'));
 
         // Create AWeber 'Landing Pages' sub menu
-        add_submenu_page('aweber.php', 'Landing Pages', 'Landing Pages', 'manage_options', 'aweber_landing_page',
+        add_submenu_page('aweber.php', 'Landing Pages', 'Landing Pages' . $stale_badge, 'manage_options', 'aweber_landing_page',
             array(&$aweber_webform_plugin, 'showLandingPage'));
+
+        // Create AWeber 'Subscribers' sub menu
+        add_submenu_page('aweber.php', 'Subscribers', 'Subscribers', 'manage_options', 'aweber_subscribers',
+            array(&$aweber_webform_plugin, 'printSubscribers'));
     }
 }
 
 if (!function_exists('AWeberRegisterSettings')) {
-
-    function AWeberAuthMessage() {
-        global $aweber_webform_plugin;
-        if (isset($_GET['page']) && $_GET['page'] == 'aweber.php') {
-            $aweber_webform_plugin->add_alert_message_html('negative', 'AWeber Sign Up Form requires authentication. Please follow below steps to connect to AWeber.', 'aweber-admin-notice');
-        }
-    }
 
     function AWeberRegisterSettings() {
         if (is_admin()) {
@@ -121,15 +135,8 @@ if (!function_exists('AWeberRegisterSettings')) {
                              array('sanitize_callback' => 'sanitize_text_field'));
             register_setting($aweber_webform_plugin->oauthOptionsName, 'aweber_oauth_error',
                              array('sanitize_callback' => 'sanitize_text_field'));
-            register_setting($aweber_webform_plugin->oauthOptionsName, 'aweber_web_push_listid',
+            register_setting($aweber_webform_plugin->oauthOptionsName, 'aweber_subscribers_option_submitted',
                              array('sanitize_callback' => 'sanitize_text_field'));
-
-            $pluginAdminOptions = get_option($aweber_webform_plugin->adminOptionsName);
-            $oauth2TokensOptions = get_option($aweber_webform_plugin->oauth2TokensOptions);
-            if ($pluginAdminOptions['access_key'] == '' && !isset($oauth2TokensOptions['access_token'])) {
-                add_action('admin_notices', 'AWeberAuthMessage');
-                return;
-            }
         }
     }
 }
@@ -181,45 +188,119 @@ if (!function_exists('addAWeberBlockToGutenbergEditor')) {
     function addAWeberBlockToGutenbergEditor() {
         $nonces = [
             'get_aweber_webform_shortcodes' => wp_create_nonce('get_aweber_webform_shortcodes'),
+            'get_aweber_form_preview'       => wp_create_nonce('get_aweber_form_preview'),
         ];
 
+        // Versioned by file mtime, same reasoning as the admin JS/CSS - a missing
+        // version string meant this bundle could keep being served stale from
+        // browser cache after a rebuild.
+        $block_js_path = dirname(__FILE__) . '/src/js/aweber_gutenberg_webform_block-react.js';
+        $block_js_version = file_exists($block_js_path) ? filemtime($block_js_path) : AWEBER_PLUGIN_VERSION;
+        // WordPress registers wp-block-editor only from 5.2. A missing dependency stops the script from loading.
+        // WordPress 5.8+ errors on the Widgets screen when a block script depends on wp-editor.
+        // wp-data dispatches to core/edit-post to auto-open the sidebar on selection.
+        $deps = array( 'wp-blocks', 'wp-element', 'wp-components', 'wp-data', 'wp-i18n' );
+        $deps[] = wp_script_is('wp-block-editor', 'registered') ? 'wp-block-editor' : 'wp-editor';
         wp_register_script(
             'aweber-signupform-block',
             plugin_dir_url( __FILE__ ) . 'src/js/aweber_gutenberg_webform_block-react.js',
-            array( 'wp-blocks', 'wp-element', 'wp-components', 'wp-editor', 'wp-i18n')
+            $deps,
+            $block_js_version
         );
 
         // Used to send the Data to the Javascript File.
         wp_localize_script( 'aweber-signupform-block', 'gutenberg_php_vars', array(
             'plugin_base_path'  => plugin_dir_url(__FILE__),
-            'aweber_logo'       => plugin_dir_url(__FILE__) . 'AWeber_widget_blue.png',
             'aweber_nonce'      => $nonces,
         ));
+
+        // The bundled JS also injects this CSS at runtime (style-loader), but that
+        // lands in the top-level admin document. Since WP 5.9+ the block canvas
+        // renders inside an iframe with its own document, so the JS-injected
+        // styles never reach it (the placeholder image rendered at native SVG
+        // size instead of the intended 28px). Registering it as editor_style
+        // makes WordPress duplicate the stylesheet into that iframe.
+        $block_css_path = dirname(__FILE__) . '/src/css/aweber_gutenberg_webform_block.css';
+        $block_css_version = file_exists($block_css_path) ? filemtime($block_css_path) : AWEBER_PLUGIN_VERSION;
+        wp_register_style(
+            'aweber-signupform-block',
+            plugin_dir_url( __FILE__ ) . 'src/css/aweber_gutenberg_webform_block.css',
+            array(),
+            $block_css_version
+        );
 
         // Check the register_block_type function exists.
         if (function_exists('register_block_type')) {
             register_block_type( 'aweber-signupform-block/aweber-shortcode', array(
                 'editor_script' => 'aweber-signupform-block',
+                'editor_style'  => 'aweber-signupform-block',
             ));
         }
     }
 }
 
 if (!function_exists('registerAWeberElementorWidget')) {
-    function registerAWeberElementorWidget() {
+    function registerAWeberElementorWidget($widgets_manager = null) {
         require_once(dirname(__FILE__) . '/php/aweber_elementor_widget.php');
 
-        \Elementor\Plugin::instance()->widgets_manager->register_widget_type( new \Elementor\AWeberElementorWidget() );
+        if (null === $widgets_manager) {
+            $widgets_manager = \Elementor\Plugin::instance()->widgets_manager;
+        }
+
+        if (method_exists($widgets_manager, 'register')) {
+            $widgets_manager->register( new \Elementor\AWeberElementorWidget() );
+        } else {
+            $widgets_manager->register_widget_type( new \Elementor\AWeberElementorWidget() );
+        }
     }
 }
 
 if (!function_exists('registerAWeberFormAction')) {
-    function registerAWeberFormAction() {
+    function registerAWeberFormAction($form_actions_registrar = null) {
         require_once(dirname(__FILE__) . '/php/aweber_elementor_form_action.php');
 
         $aweber_action = new AWeberElementorFormAction();
 
+        if (null !== $form_actions_registrar) {
+            $form_actions_registrar->register( $aweber_action );
+            return;
+        }
+
         \ElementorPro\Plugin::instance()->modules_manager->get_modules( 'forms' )->add_form_action( $aweber_action->get_name(), $aweber_action );
+    }
+}
+
+if (!function_exists('registerAWeberLegacyFormAction')) {
+    function registerAWeberLegacyFormAction() {
+        // Elementor Pro 3.5+ fires elementor_pro/forms/actions/register instead.
+        if (defined('ELEMENTOR_PRO_VERSION') && version_compare(ELEMENTOR_PRO_VERSION, '3.5.0', '>=')) {
+            return;
+        }
+        registerAWeberFormAction();
+    }
+}
+
+if (!function_exists('aweberInitElementorIntegration')) {
+    function aweberInitElementorIntegration() {
+        global $aweber_webform_plugin;
+
+        // plugins_loaded runs after site and network activated plugins load, so this also detects multisite network activation.
+        if (!did_action('elementor/loaded')) {
+            return;
+        }
+
+        if (defined('ELEMENTOR_VERSION') && version_compare(ELEMENTOR_VERSION, '3.5.0', '>=')) {
+            add_action('elementor/widgets/register', 'registerAWeberElementorWidget');
+        } else {
+            add_action('elementor/widgets/widgets_registered', 'registerAWeberElementorWidget');
+        }
+
+        // Register AWeber for Custom Form Action
+        add_action('elementor_pro/forms/actions/register', 'registerAWeberFormAction');
+        add_action('elementor_pro/init', 'registerAWeberLegacyFormAction');
+
+        // Register the Ajax call to get the lists
+        add_action('wp_ajax_get_aweber_custom_fields', array(&$aweber_webform_plugin, 'getAWeberCustomFields'));
     }
 }
 
@@ -240,10 +321,28 @@ function load_admin_page_styles() {
         'get_landing_pages'   => wp_create_nonce('get_landing_pages'),
         'aweber_link_page'    => wp_create_nonce('aweber_link_page'),
         'aweber_create_page'  => wp_create_nonce('aweber_create_page'),
+        'aweber_save_analytics_tracking' => wp_create_nonce('aweber_save_analytics_tracking'),
     ];
 
     wp_enqueue_style( 'aweber_wp_admin_css', plugins_url('/src/css/aweber-plugin-styles.css', __FILE__), array(), '1.0.0');
-    wp_enqueue_script( 'aweber_wp_admin_js', plugins_url('/src/js/aweber-plugin-script.js', __FILE__), array(), '1.0.0' );
+    // Design-spec fonts for the redesigned screens - Heebo for UI text, JetBrains Mono for the ?hello_aweber code chip.
+    // Remote fonts load only on AWeber's own screens; elsewhere the CSS falls back to system fonts.
+    $redesign_css_deps = array('aweber_wp_admin_css');
+    if (isset($_GET['page']) && in_array($_GET['page'], array('aweber.php', 'aweber_web_form', 'aweber_landing_page', 'aweber_subscribers'), true)) {
+        wp_enqueue_style( 'aweber_wp_admin_fonts', 'https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap', array(), null);
+        $redesign_css_deps[] = 'aweber_wp_admin_fonts';
+    }
+    // Redesigned settings-screen styles, loaded after the base stylesheet so it wins.
+    // Versioned by file mtime (not a hardcoded string) so browsers fetch fresh CSS every time this file changes during iteration.
+    $redesign_css_path = dirname(__FILE__) . '/src/css/aweber-admin-redesign.css';
+    $redesign_css_version = file_exists($redesign_css_path) ? filemtime($redesign_css_path) : AWEBER_PLUGIN_VERSION;
+    wp_enqueue_style( 'aweber_wp_admin_redesign_css', plugins_url('/src/css/aweber-admin-redesign.css', __FILE__), $redesign_css_deps, $redesign_css_version);
+    // Versioned by file mtime, same reasoning as the redesign stylesheet above - a
+    // hardcoded version string meant this JS kept getting served stale from browser
+    // cache after every edit during active iteration.
+    $admin_js_path = dirname(__FILE__) . '/src/js/aweber-plugin-script.js';
+    $admin_js_version = file_exists($admin_js_path) ? filemtime($admin_js_path) : AWEBER_PLUGIN_VERSION;
+    wp_enqueue_script( 'aweber_wp_admin_js', plugins_url('/src/js/aweber-plugin-script.js', __FILE__), array(), $admin_js_version );
     // Used to send the Data to the Javascript File.
     wp_localize_script( 'aweber_wp_admin_js', 'php_vars', array(
         'plugin_base_path'  => plugin_dir_url(__FILE__),
@@ -346,18 +445,25 @@ if (isset($aweber_webform_plugin)) {
     add_action('aweber/aweber.php',  array(&$aweber_webform_plugin, 'init'));
     add_action('admin_menu', 'AWeberFormsWidgetController_ap');
     add_action('admin_init', 'AWeberRegisterSettings');
+    // Refresh the stored form script URL once per plugin version, so already-connected
+    // sites pick up fixes (like the aweber_analytics_src correction) on update without
+    // needing to visit the Settings page - relying on the upgrader_process_complete hook
+    // wouldn't work here since installs updated by replacing the plugin zip manually
+    // (not through WordPress's own updater) never fire it.
+    add_action('admin_init', array(&$aweber_webform_plugin, 'maybeRunVersionMigrations'));
     add_action('init', 'AWeberFormsWidgetController_widget');
     add_action('admin_print_scripts', array(&$aweber_webform_plugin, 'addHeaderCode'));
-    add_action('wp_ajax_get_widget_control', array(&$aweber_webform_plugin, 'printWidgetControlAjax'));
     add_action('wp_dashboard_setup', array(&$aweber_webform_plugin, 'aweber_add_dashboard_widgets'));
     // Filters
     add_action('wp_enqueue_scripts', array(&$aweber_webform_plugin, 'loadAWeberPluginScripts'));
     // Ajax calls.
     add_action('wp_ajax_get_signup_webforms', array(&$aweber_webform_plugin, 'getSignupWebformsList'));
     add_action('wp_ajax_reload_aweber_cache', array(&$aweber_webform_plugin, 'reloadWidgetWebForm'));
+    add_action('wp_ajax_aweber_save_analytics_tracking', array(&$aweber_webform_plugin, 'saveAnalyticsTrackingPreference'));
 
     // Add AWeber ShortCode to Editor
     add_action('wp_ajax_get_aweber_webform_shortcodes', array(&$aweber_webform_plugin, 'getAWeberWebformShortCodes'));
+    add_action('wp_ajax_get_aweber_form_preview', array(&$aweber_webform_plugin, 'getAWeberFormPreview'));
     add_action('admin_head', 'AddAWeberShortCodes');
 
     // Add AWeber Landing Pgaes
@@ -379,13 +485,7 @@ if (isset($aweber_webform_plugin)) {
     add_action( 'init', 'addAWeberBlockToGutenbergEditor');
 
     // Add AWeber Signup form to Elementor Widgets
-    if (in_array('elementor/elementor.php', apply_filters('active_plugins', get_option('active_plugins')))) {
-        add_action('elementor/widgets/widgets_registered', 'registerAWeberElementorWidget');
-        // Register AWeber for Custom Form Action
-        add_action('elementor_pro/init', 'registerAWeberFormAction');
-        // Register the Ajax call to get the lists
-        add_action('wp_ajax_get_aweber_custom_fields', array(&$aweber_webform_plugin, 'getAWeberCustomFields'));
-    }
+    add_action('plugins_loaded', 'aweberInitElementorIntegration');
     // Hide the Widget from the Legacy Widget Block Dropdown
     add_filter('widget_types_to_hide_from_legacy_widget_block', 'hideWebformLegacyWidget');
 
@@ -394,16 +494,18 @@ if (isset($aweber_webform_plugin)) {
 
     add_action( 'admin_footer', 'AWeberAdminFooterSettings');
 
-    // Update AWeber WPN Script or Snippets. 99999999 is the priority value to call at last.
-    add_action('wp_footer', array(&$aweber_webform_plugin, 'printAWeberWPNSnippet'));
-
     // Triggers the AWeber ShortCode.
     add_shortcode('aweber', array(&$aweber_webform_plugin, 'aweberShortcodeHandler'));
 
     add_action('admin_enqueue_scripts', 'load_admin_page_styles');
 
-    if (isset($_GET['page']) && in_array($_GET['page'], array('aweber.php', 'aweber_web_form', 'aweber_landing_page'))) {
-        add_action('in_admin_header', array(&$aweber_webform_plugin, 'attachAWeberheader'));
+    if (isset($_GET['page']) && in_array($_GET['page'], array('aweber.php', 'aweber_web_form', 'aweber_landing_page', 'aweber_subscribers'))) {
+        // The Settings page (aweber.php) intentionally has no custom header bar per the
+        // approved design spec - wp-admin's own chrome (top bar + sidebar) is enough,
+        // and a second branded header undercuts the "one simple card" feel.
+        if ($_GET['page'] !== 'aweber.php') {
+            add_action('in_admin_header', array(&$aweber_webform_plugin, 'attachAWeberheader'));
+        }
 
         # if PHP Version is less than 7.2, the error message will be shown in AWeber Pages.
         if (version_compare(phpversion(), AWEBER_PHP_MIN_VERSION, '<')) {

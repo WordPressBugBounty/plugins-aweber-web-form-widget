@@ -1,15 +1,15 @@
 === AWeber – Free Sign Up Form and Landing Page Builder Plugin for Lead Generation and Email Newsletter Growth ===
 Contributors: aweber
 Donate link: http://www.aweber.com
-Tags: email, marketing, email marketing, webform, web, form, aweber, mailing list, API, newsletter, web push notification, landing page, landing page form, sign up form, email automation, grow email list, increase subscribers, popup, form, lead generation, email subscription, page builder
+Tags: email, marketing, email marketing, webform, web, form, aweber, mailing list, API, newsletter, landing page, landing page form, sign up form, email automation, grow email list, increase subscribers, popup, form, lead generation, email subscription, page builder
 Requires at least: 4.7
-Tested up to: 7.0
-Stable tag: 7.3.35
+Tested up to: 7.1
+Stable tag: 7.4.0
 Requires PHP: 7.2
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
-Easily grow your email list with AWeber. Embed landing pages & sign up forms, add visitors, support for Elementor Free & Pro, and quickly track results.
+Embed sign up forms built with AWeber's AI Form Builder and landing pages on your WordPress site. One-click setup, a live preview as you pick your form, and quick results tracking.
 
 == Description ==
 
@@ -31,27 +31,25 @@ We get it: You’re busy. You may want to do more with email and your marketing,
 
 This is the plugin for you. We make it easy to get started, with free migrations and 24/7 customer service (via chat, email, phone, or knowledge base).
 
+Design your sign up form in AWeber with our AI Form Builder - describe what you want and let AI do the authoring, or build it by hand - then bring it into WordPress with this plugin. A redesigned setup flow connects your account in one click, and once connected the form script just works: no extra settings to save.
+
 Whether you’ve been in business for ten years or are just getting started, this plugin will make marketing easier. Here’s how:
 
 
 == Grow your email list ==
-1. Embed AWeber [landing pages](https://www.aweber.com/landing-page-builder.htm) and [sign up forms](https://www.aweber.com/sign-up-forms.htm) on your WordPress site.
+1. Embed AWeber [landing pages](https://www.aweber.com/landing-page-builder.htm) and [sign up forms](https://www.aweber.com/sign-up-forms.htm) - built in minutes with our AI Form Builder - on your WordPress site. Pick your form from a live preview right in the WordPress editor, so you always see exactly what visitors will see.
 
-2. Split-test sign up forms to grow your list faster.
+2. Send contacts captured via [Elementor to AWeber](https://www.aweber.com/integrations/content-management/elementor/).
 
-3. Send contacts captured via [Elementor to AWeber](https://www.aweber.com/integrations/content-management/elementor/).
+3. Automatically add visitors who fill out a sign up form on your WordPress site to your list in AWeber.
 
-4. Automatically add visitors who fill out a sign up form on your WordPress site to your list in AWeber.
+4. Use tags and segments to track where subscribers signed up from, add subscribers to automations, or send dynamic content or hyper-targeted emails.
 
-5. Use tags and segments to track where subscribers signed up from, add subscribers to automations, or send dynamic content or hyper-targeted emails.
-
-6. Add people who comment on your WordPress site to your list in AWeber.
+5. Add people who comment on your WordPress site to your list in AWeber.
 
 
 == Increase your website traffic ==
-1. Use [web push notifications](https://www.aweber.com/web-push-notifications.htm) to send short messages straight to a subscriber's desktop with a link to your website.
-
-2. Send [email marketing](https://www.aweber.com/email-marketing-features.htm) messages to promote your latest news, offers, or content.
+1. Send [email marketing](https://www.aweber.com/email-marketing-features.htm) messages to promote your latest news, offers, or content.
 
 
 == Monetize your content ==
@@ -99,10 +97,25 @@ If you're manually installing the widget as a .zip, make sure you upload it to "
 3. Add new users and commenters to your AWeber account
 4. Add your sign up form to a WordPress widget area
 5. Connect the widget to your AWeber account
-6. AWeber sign up forms directly in the your editor
+6. Pick your AI-built sign up form from a live preview, right in the WordPress block editor
 7. Easily integrate with AWeber through Elementor Free and Elementor Pro.
 
-== Changelog =
+== Changelog ==
+= 7.4.0 =
+* Redesigned the Settings page for a simpler setup - connect your account in one click and see your connection status at a glance.
+* Added an Analytics event tracking toggle you can turn off independently, without affecting your sign up forms.
+* Moved comment and registration sign-up settings to their own dedicated Subscribers page.
+* The block editor now shows a live preview of your selected sign up form, so you see exactly what visitors will see.
+* Landing Pages now show sync status, including the reason when a page can't be resynced.
+* Improved security on the Reauthorize link.
+* Your sign up form script now stays active automatically while connected - no need to turn it on manually. If you'd previously turned off analytics tracking, that preference is kept. Disconnecting removes the script.
+* Removed split test selection when choosing a form. Existing split test forms continue to display normally.
+* Form pickers now show only active forms, and warn you when a saved form is no longer active.
+* Landing Pages now show the real error message when a page fails to load, instead of a generic one.
+* Fixed the Elementor Sign Up Form widget not previewing correctly in the Elementor editor.
+* Removed the web push notifications feature. The plugin no longer loads web push scripts and removes previously registered AWeber service workers.
+* Updated 'Tested up to' to 7.1
+
 = 7.3.35 =
 * Updated 'Tested up to' to 7.0
 

@@ -6,6 +6,14 @@ class AWeberElementorWidget extends Widget_Base {
 	public function __construct($data = [], $args = null) {
 		parent::__construct($data, $args);
 
+		if (is_admin()){
+			wp_enqueue_style( 'aweber-elementor-style-handle', plugins_url('../src/css/aweber-elementor-style.css', __FILE__), [], AWEBER_PLUGIN_VERSION);
+		}
+
+		if (wp_script_is('aweber-elementor-script-handle', 'registered')) {
+			return;
+		}
+
 		$nonces = [
 			'get_aweber_lists' => wp_create_nonce('get_aweber_lists_for_elementor'),
 			'get_aweber_custom_fields' => wp_create_nonce('get_aweber_custom_fields'),
@@ -14,10 +22,6 @@ class AWeberElementorWidget extends Widget_Base {
 
 		wp_register_script( 'aweber-elementor-script-handle', plugins_url('../src/js/aweber-elementor-script.js', __FILE__),
 			[ 'elementor-frontend' ], AWEBER_PLUGIN_VERSION, true );
-
-		if (is_admin()){
-			wp_enqueue_style( 'aweber-elementor-style-handle', plugins_url('../src/css/aweber-elementor-style.css', __FILE__), [], AWEBER_PLUGIN_VERSION);
-		}
 
 		wp_localize_script( 'aweber-elementor-script-handle', 'php_vars', array(
 				'plugin_connect_url' => admin_url('admin.php?page=aweber.php'),
@@ -147,11 +151,22 @@ class AWeberElementorWidget extends Widget_Base {
 			$this->add_control(
 				'aweber_form',
 				[
-					'label' => __( 'Sign Up Forms & Split Tests', 'aweber-web-form-widget' ),
+					'label' => __( 'Sign Up Forms', 'aweber-web-form-widget' ),
 					'label_block' => true,
 					'type' => Controls_Manager::SELECT,
 					'default' => '0',
 					'options' => []
+				]
+			);
+
+			// The script shows this warning when the saved form is not active.
+			$this->add_control(
+				'aweber_form_inactive_warning',
+				[
+					'label' => '',
+					'type' => Controls_Manager::RAW_HTML,
+					'raw' => esc_html__( 'This form is no longer active in your AWeber account. Choose a different form, or republish/reactivate it in AWeber.', 'aweber-web-form-widget' ),
+					'content_classes' => 'elementor-panel-alert elementor-panel-alert-warning',
 				]
 			);
 		else:

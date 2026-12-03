@@ -169,28 +169,30 @@ class OAuth2Application {
         // This happens, when the access token sent in the
         // Authorization header is invalid or expired.
         if ($response->headers['Status'] == 401
-            && $responseBody['error'] == 'invalid_token'
+            && isset($responseBody['error']) && $responseBody['error'] === 'invalid_token'
         ) {
             throw new AWeberOAuth2TokenExpired('invalid_token', 401);
         }
 
         // This happens, when the wrong or invalid authorization code is sent.
         if ($response->headers['Status'] == 400
-            and $responseBody['error'] == 'invalid_request'
+            && isset($responseBody['error']) && $responseBody['error'] === 'invalid_request'
         ) {
             throw new AWeberOAuth2Exception('invalid_request', 400);
         }
 
         // This is used for all other AWeber API.
         if($response->headers['Status'] >= 400) {
-            array_merge($responseBody, array('status', $response->headers['Status']));
-            $error = $responseBody['error'];
+            // Proxies and gateways can return a 5xx without the AWeber error envelope; keep the HTTP status.
+            $error = is_array($responseBody) && isset($responseBody['error']) && is_array($responseBody['error'])
+                ? $responseBody['error'] : array();
             throw new AWeberAPIException(
                 array(
-                    'type' => esc_html($error['type']),
-                    'status' => esc_html($error['status']),
-                    'error_description' => esc_html($error['error_description']),
-                    'documentation_url' => esc_url($error['documentation_url']),
+                    'type' => esc_html(!empty($error['type']) ? $error['type'] : 'HttpError'),
+                    'status' => esc_html(!empty($error['status']) ? $error['status'] : $response->headers['Status']),
+                    'error_description' => esc_html(!empty($error['error_description'])
+                        ? $error['error_description'] : substr((string) $response->body, 0, 200)),
+                    'documentation_url' => esc_url(!empty($error['documentation_url']) ? $error['documentation_url'] : ''),
                 ), esc_url($url));
         }
         // If the Options are set, then return with respect to the options,

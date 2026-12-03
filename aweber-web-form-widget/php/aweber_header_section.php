@@ -4,8 +4,10 @@
 
 <div class="aweber-wrapper">
 	<div class="aweber-header">
+		<div class="aweber-header-inner">
 		<a href="javascript:void(0)" class="aweber-logo" title="AWeber Email Marketing">
-			<svg version="1.2" baseProfile="tiny" id="Layer_1" xmlns="https://www.w3.org/2000/svg" xmlns:xlink="https://www.w3.org/1999/xlink"
+			<img class="aweber-logo-img" src="<?php echo esc_url(plugins_url('../AWeber_brandmark.svg', __FILE__)); ?>" alt="AWeber Email Marketing" />
+			<svg style="display:none;" version="1.2" baseProfile="tiny" id="Layer_1" xmlns="https://www.w3.org/2000/svg" xmlns:xlink="https://www.w3.org/1999/xlink"
 				 x="0px" y="0px" viewBox="0 0 2516.5 500" overflow="visible" xml:space="preserve">
 			<g>
 				<path fill="#ffffff" d="M492.4,454.4L692,60.6c4.7-8.2,6.5-12.9,10.6-12.9h1.8c4.7,0,5.9,4.7,10.6,12.9l199.6,393.9
@@ -43,5 +45,6 @@
 			</g>
 			</svg>
 		</a>
+		</div>
 	</div>
 </div>
